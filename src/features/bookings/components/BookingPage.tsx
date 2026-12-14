@@ -12,6 +12,7 @@ import {
   BOOKING_RULES,
   formatDateLong,
   formatTimeRange,
+  formatTimeZoneCity,
   ROOM_TIME_ZONE,
   suggestInterval,
   suggestIntervalInGap,
@@ -40,7 +41,7 @@ export function BookingPage() {
             <h1 className="font-semibold">Переговорная комната</h1>
             <p className="truncate text-xs text-muted-foreground">
               Рабочий день {formatTimeRange(BOOKING_RULES.workdayStart, BOOKING_RULES.workdayEnd)} ·
-              время {ROOM_TIME_ZONE}
+              время {formatTimeZoneCity(ROOM_TIME_ZONE)}
             </p>
           </div>
           <ThemeToggle />

@@ -92,3 +92,24 @@ export function formatDuration(totalMinutes: number): string {
 export function formatTimeRange(start: TimeString, end: TimeString): string {
   return `${start}–${end}`;
 }
+
+/** Russian city names (genitive, to read as "время Москвы") for likely room zones. */
+const TIME_ZONE_CITY_NAMES: Record<string, string> = {
+  "Asia/Almaty": "Алматы",
+  "Asia/Astana": "Астаны",
+  "Asia/Bishkek": "Бишкека",
+  "Asia/Tashkent": "Ташкента",
+  "Europe/Moscow": "Москвы",
+};
+
+/**
+ * Human-readable time zone for the UI, e.g. "Алматы" for `Asia/Almaty`.
+ * Unknown zones fall back to the city part of the IANA id ("New York").
+ */
+export function formatTimeZoneCity(timeZone: string): string {
+  return (
+    TIME_ZONE_CITY_NAMES[timeZone] ??
+    timeZone.split("/").pop()?.replaceAll("_", " ") ??
+    timeZone
+  );
+}
