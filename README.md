@@ -2,7 +2,8 @@
 
 Тестовое задание (Middle Frontend): интерфейс бронирования переговорной в течение рабочего дня 09:00–18:00.
 
-- **Демо:** _ссылка на Vercel_
+- **Демо:** https://meeting-room-booking-blue-mu.vercel.app
+- **Репозиторий:** https://github.com/Iinpark/meeting-room-booking
 - **Стек:** Next.js 16 (App Router) · TypeScript (strict) · TanStack Query · zod · Tailwind CSS 4 + shadcn/ui (Radix) · Vitest
 
 ## Запуск
