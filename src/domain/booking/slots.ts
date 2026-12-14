@@ -127,7 +127,12 @@ export function getFreeIntervals({
   const first = firstBookableMinute(date, now);
   if (first === null) return [];
 
-  let cursor = Math.ceil(first / STEP) * STEP;
+  // Gaps are aligned to the UI grid, so a booking ending off-grid (the API
+  // accepts any HH:mm) never yields a start time the pickers cannot show.
+  const ceilToStep = (minute: number) => Math.ceil(minute / STEP) * STEP;
+  const floorToStep = (minute: number) => Math.floor(minute / STEP) * STEP;
+
+  let cursor = ceilToStep(first);
   const gaps: MinuteInterval[] = [];
   const sorted = bookings
     .filter((booking) => booking.date === date)
@@ -138,8 +143,9 @@ export function getFreeIntervals({
     .sort((a, b) => a.start - b.start);
 
   for (const booking of sorted) {
-    if (booking.start > cursor) gaps.push({ start: cursor, end: booking.start });
-    cursor = Math.max(cursor, booking.end);
+    const gapEnd = floorToStep(booking.start);
+    if (gapEnd > cursor) gaps.push({ start: cursor, end: gapEnd });
+    cursor = Math.max(cursor, ceilToStep(booking.end));
   }
   if (cursor < WORKDAY_END) gaps.push({ start: cursor, end: WORKDAY_END });
 

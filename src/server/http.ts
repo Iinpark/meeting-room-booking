@@ -28,7 +28,10 @@ function serviceErrorResponse(error: ServiceError): Response {
 export function toResponse<T>(result: ServiceResult<T>, successStatus = 200): Response {
   if (!result.ok) return serviceErrorResponse(result.error);
   if (successStatus === 204) return new Response(null, { status: 204 });
-  return Response.json(result.value, { status: successStatus });
+  return Response.json(result.value, {
+    status: successStatus,
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 export async function parseJsonBody<T>(

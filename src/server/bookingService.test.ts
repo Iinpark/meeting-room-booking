@@ -117,6 +117,17 @@ describe("update", () => {
     expect(service.update("ongoing", { end: "13:00" })).toMatchObject({ ok: true });
   });
 
+  it("does not let an ongoing booking be moved", () => {
+    expect(service.update("ongoing", { date: TOMORROW, start: "13:00", end: "14:00" })).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION_ERROR" },
+    });
+    expect(service.update("ongoing", { start: "12:30", end: "13:30" })).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION_ERROR" },
+    });
+  });
+
   it("locks finished bookings", () => {
     expect(service.update("past", { end: "10:30" })).toMatchObject({
       ok: false,
@@ -126,6 +137,24 @@ describe("update", () => {
 
   it("returns NOT_FOUND for unknown ids", () => {
     expect(service.update("nope", {})).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+  });
+
+  it("never stores a simulated competitor shorter than 30 minutes", () => {
+    // Extending 10:00–11:00 by 15 minutes: the competitor takes 11:00–11:30, not 11:00–11:15.
+    service.remove("b");
+    const result = service.update("a", { end: "11:15" }, { simulateConflict: true });
+    expect(result).toMatchObject({ ok: false, error: { code: "CONFLICT" } });
+    const competitor = list(TOMORROW).find((booking) => booking.id.startsWith("new-"));
+    expect(competitor).toMatchObject({ start: "11:00", end: "11:30" });
+  });
+
+  it("skips the simulation when no valid competitor fits", () => {
+    // Moving 09:15 to 09:00 frees no room for a 30-minute competitor before 09:00.
+    const created = service.create({ date: TOMORROW, start: "09:15", end: "10:00" });
+    if (!created.ok) throw new Error("setup failed");
+    expect(
+      service.update(created.value.id, { start: "09:00" }, { simulateConflict: true }),
+    ).toMatchObject({ ok: true, value: { start: "09:00", end: "10:00" } });
   });
 
   it("simulates a conflict without overlapping the edited booking", () => {

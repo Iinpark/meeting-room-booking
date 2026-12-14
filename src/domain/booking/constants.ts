@@ -17,4 +17,4 @@ export const BOOKING_RULES = {
  * UTC on Vercel), so it is always evaluated in the room's time zone.
  */
 export const ROOM_TIME_ZONE =
-  process.env.NEXT_PUBLIC_ROOM_TIME_ZONE ?? "Asia/Almaty";
+  process.env.NEXT_PUBLIC_ROOM_TIME_ZONE?.trim() || "Asia/Almaty";

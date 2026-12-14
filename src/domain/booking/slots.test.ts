@@ -99,6 +99,19 @@ describe("getFreeIntervals", () => {
     expect(gaps).toEqual([{ start: 12 * 60 + 15, end: 18 * 60 }]);
   });
 
+  it("aligns gaps around off-grid bookings to the 15 minute grid", () => {
+    const gaps = getFreeIntervals({
+      date: TOMORROW,
+      bookings: [booking("10:00", "10:50"), booking("12:10", "13:00")],
+      now: NOW,
+    });
+    expect(gaps).toEqual([
+      { start: 9 * 60, end: 10 * 60 },
+      { start: 11 * 60, end: 12 * 60 },
+      { start: 13 * 60, end: 18 * 60 },
+    ]);
+  });
+
   it("returns nothing for past dates", () => {
     expect(getFreeIntervals({ date: "2026-12-01", bookings: [], now: NOW })).toEqual([]);
   });

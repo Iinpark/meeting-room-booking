@@ -38,6 +38,7 @@ import {
   getBookingStatus,
   getEndOptions,
   getStartOptions,
+  isDateString,
   isTimeString,
   normalizeBookingInput,
   pickEnd,
@@ -119,10 +120,16 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
   const ids = useId();
   const fieldRefs = useRef<Partial<Record<BookingField, HTMLElement | null>>>({});
 
+  // Errors appear once the user touched a related field (changing the date
+  // re-evaluates start/end) or tried to submit.
   const visibleIssue = (field: BookingField | "form"): ValidationIssue | undefined => {
     const shown =
-      submitted || (field === "form" ? touched.start || touched.end : touched[field]);
-    return shown ? issues.find((issue) => issue.field === field) : undefined;
+      submitted ||
+      touched[field === "form" ? "start" : field] ||
+      (field !== "title" && (touched.date || touched.start || touched.end));
+    return shown
+      ? issues.find((issue) => issue.field === field && issue.code !== "BOOKING_FINISHED")
+      : undefined;
   };
 
   function update(patch: Partial<FormValues>, ...touchedFields: BookingField[]) {
@@ -226,6 +233,9 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
 
   const status = original ? getBookingStatus(original, now) : undefined;
   const deletable = original ? canDeleteBooking(original, now) : false;
+  // The booking may finish while the dialog is open: it then becomes read-only.
+  const finished = status === "past";
+  const startLocked = status === "ongoing";
   const otherBookings = dayBookings.filter((booking) => booking.id !== original?.id);
   const conflictIds = new Set(serverProblem?.conflicts?.map((booking) => booking.id));
   const overlap = visibleIssue("form");
@@ -234,7 +244,7 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
       ? timeToMinutes(values.end) - timeToMinutes(values.start)
       : 0;
 
-  const describedBy = (field: BookingField, hint?: boolean) =>
+  const describedBy = (field: BookingField, hint = false) =>
     cn(hint && `${ids}-${field}-hint`, visibleIssue(field) && `${ids}-${field}-error`) || undefined;
 
   return (
@@ -250,7 +260,7 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
           Рабочий день {formatTimeRange(BOOKING_RULES.workdayStart, BOOKING_RULES.workdayEnd)},
           длительность от {BOOKING_RULES.minDurationMinutes} минут до{" "}
           {BOOKING_RULES.maxDurationMinutes / 60} часов.
-          {status === "ongoing" && " Встреча уже идёт: можно изменить время окончания."}
+          {startLocked && " Встреча уже идёт: можно изменить только время окончания и название."}
         </DialogDescription>
       </DialogHeader>
 
@@ -261,6 +271,14 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
         aria-busy={pending}
         className="grid gap-4"
       >
+        {finished && (
+          <Alert>
+            <AlertCircleIcon />
+            <AlertTitle>Встреча уже завершилась</AlertTitle>
+            <AlertDescription>Завершённые брони хранятся как история — изменить их нельзя.</AlertDescription>
+          </Alert>
+        )}
+
         {serverProblem && (
           <Alert variant="destructive">
             <AlertCircleIcon />
@@ -285,6 +303,7 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
             min={now.date}
             value={values.date}
             onChange={(event) => update({ date: event.target.value }, "date")}
+            disabled={startLocked || finished}
             aria-invalid={Boolean(visibleIssue("date"))}
             aria-describedby={describedBy("date")}
             className="h-9"
@@ -303,6 +322,7 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
               }}
               value={values.start}
               onChange={(event) => handleStartChange(event.target.value)}
+              disabled={startLocked || finished}
               aria-invalid={Boolean(visibleIssue("start"))}
               aria-describedby={describedBy("start")}
             >
@@ -325,8 +345,9 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
               }}
               value={values.end}
               onChange={(event) => update({ end: event.target.value }, "end")}
+              disabled={finished}
               aria-invalid={Boolean(visibleIssue("end"))}
-              aria-describedby={describedBy("end", true)}
+              aria-describedby={describedBy("end", duration > 0)}
             >
               {endOptions.length === 0 && <option value="">—</option>}
               {endOptions.map((option) => (
@@ -362,6 +383,7 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
             }}
             value={values.title}
             onChange={(event) => update({ title: event.target.value }, "title")}
+            disabled={finished}
             maxLength={BOOKING_RULES.titleMaxLength}
             placeholder="Например, Daily"
             aria-invalid={Boolean(visibleIssue("title"))}
@@ -375,13 +397,20 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
         <section aria-labelledby={`${ids}-busy`} className="grid gap-1.5">
           <h3 id={`${ids}-busy`} className="text-xs font-medium text-muted-foreground">
             Занято {values.date === now.date ? "сегодня" : "в этот день"}
-            {dayQuery.isFetching && <Loader2Icon className="ml-1 inline size-3 animate-spin" aria-label="Обновление" />}
+            {dayQuery.isFetching && (
+              <span role="status" className="ml-1 inline-flex align-middle">
+                <Loader2Icon className="size-3 animate-spin" aria-hidden />
+                <span className="sr-only">Обновление расписания</span>
+              </span>
+            )}
           </h3>
-          {dayQuery.isError ? (
+          {!isDateString(values.date) ? (
+            <p className="text-xs text-muted-foreground">Выберите дату</p>
+          ) : dayQuery.isError && !dayQuery.data ? (
             <p className="text-xs text-destructive">Не удалось загрузить расписание этого дня</p>
           ) : otherBookings.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              {dayQuery.isPending ? "Загрузка…" : "Свободно весь день"}
+              {dayQuery.isLoading ? "Загрузка…" : "Свободно весь день"}
             </p>
           ) : (
             <ul className="flex flex-wrap gap-1.5">
@@ -409,7 +438,13 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
           <DeleteButton
             disabled={!deletable || pending}
             deleting={deleteBooking.isPending}
-            reason={status === "ongoing" ? "Идущую встречу удалить нельзя" : undefined}
+            reason={
+              startLocked
+                ? "Идущую встречу удалить нельзя"
+                : finished
+                  ? "Завершённую встречу удалить нельзя"
+                  : undefined
+            }
             onConfirm={handleDelete}
           />
         ) : (
@@ -419,7 +454,7 @@ export function BookingFormDialog({ target, now, onClose }: Props) {
           <Button variant="outline" size="lg" onClick={onClose} disabled={pending}>
             Отмена
           </Button>
-          <Button type="submit" form={`${ids}-form`} size="lg" disabled={pending}>
+          <Button type="submit" form={`${ids}-form`} size="lg" disabled={pending || finished}>
             {(createBooking.isPending || updateBooking.isPending) && (
               <Loader2Icon className="animate-spin" aria-hidden />
             )}

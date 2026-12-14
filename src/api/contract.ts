@@ -10,13 +10,16 @@ import type { Booking, ValidationIssue } from "@/domain/booking";
  *
  * Errors are `ApiErrorBody` with the status below.
  */
-export type ApiErrorCode =
-  | "BAD_REQUEST" // 400 malformed request (not JSON, wrong types)
-  | "NOT_FOUND" // 404 booking does not exist (anymore)
-  | "CONFLICT" // 409 time slot is taken
-  | "VALIDATION_ERROR" // 422 business rules violated
-  | "BOOKING_LOCKED" // 422 booking already started / finished
-  | "INTERNAL_ERROR"; // 500
+export const API_ERROR_CODES = [
+  "BAD_REQUEST", // 400 malformed request (not JSON, wrong types)
+  "NOT_FOUND", // 404 booking does not exist (anymore)
+  "CONFLICT", // 409 time slot is taken
+  "VALIDATION_ERROR", // 422 business rules violated
+  "BOOKING_LOCKED", // 422 booking already started / finished
+  "INTERNAL_ERROR", // 500
+] as const;
+
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 
 export type ApiErrorBody = {
   error: {

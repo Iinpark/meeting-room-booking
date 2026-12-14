@@ -21,7 +21,8 @@ export function DemoPanel() {
         <label htmlFor={`${id}-conflict`} className="grid gap-0.5 text-sm">
           <span>Конфликт при следующем сохранении</span>
           <span className="text-xs text-muted-foreground">
-            Перед записью другой пользователь займёт этот же слот — сервер ответит 409.
+            Перед записью другой пользователь займёт запрошенное время — сервер ответит 409.
+            При редактировании срабатывает, если бронь расширяется или переносится.
           </span>
         </label>
         <Switch

@@ -8,6 +8,7 @@ import {
   type BookingPatch,
   type DateString,
 } from "@/domain/booking";
+import { isApiError } from "@/api/errors";
 import { useBookingsApi } from "./BookingsApiProvider";
 
 export const bookingKeys = {
@@ -47,15 +48,22 @@ function applySaved(queryClient: QueryClient, saved: Booking, previousDate?: Dat
 /**
  * Whatever the outcome — success, 409, 404, 500 — the local copy may be stale,
  * so the affected dates are always refetched once the mutation settles.
+ *
+ * Only after a conflict does the mutation wait for the refetch (a promise
+ * returned from `onSettled` keeps it pending): the user then sees the fresh
+ * schedule together with the conflict message. Otherwise the refetch runs in
+ * the background, so a slow or failing GET never blocks the form.
  */
 function useRefreshDates() {
   const queryClient = useQueryClient();
-  return (...dates: (DateString | undefined)[]) =>
-    Promise.all(
+  return (error: unknown, ...dates: (DateString | undefined)[]) => {
+    const refetch = Promise.all(
       [...new Set(dates)]
         .filter((date): date is DateString => Boolean(date))
         .map((date) => queryClient.invalidateQueries({ queryKey: bookingKeys.byDate(date) })),
     );
+    return isApiError(error, "CONFLICT") ? refetch.catch(() => undefined) : undefined;
+  };
 }
 
 export function useCreateBooking() {
@@ -66,7 +74,7 @@ export function useCreateBooking() {
   return useMutation({
     mutationFn: (input: BookingInput) => api.create(input),
     onSuccess: (saved) => applySaved(queryClient, saved),
-    onSettled: (_data, _error, input) => refresh(input.date),
+    onSettled: (_data, error, input) => refresh(error, input.date),
   });
 }
 
@@ -83,7 +91,7 @@ export function useUpdateBooking() {
   return useMutation({
     mutationFn: ({ original, patch }: UpdateBookingVariables) => api.update(original.id, patch),
     onSuccess: (saved, { original }) => applySaved(queryClient, saved, original.date),
-    onSettled: (_data, _error, { original, patch }) => refresh(original.date, patch.date),
+    onSettled: (_data, error, { original, patch }) => refresh(error, original.date, patch.date),
   });
 }
 
@@ -98,6 +106,6 @@ export function useDeleteBooking() {
       queryClient.setQueryData<Booking[]>(bookingKeys.byDate(booking.date), (list) =>
         list?.filter((item) => item.id !== booking.id),
       ),
-    onSettled: (_data, _error, booking) => refresh(booking.date),
+    onSettled: (_data, error, booking) => refresh(error, booking.date),
   });
 }

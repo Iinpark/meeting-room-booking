@@ -151,10 +151,28 @@ describe("validateBooking", () => {
       expect(codes({ date: TODAY, start: "11:30", end: "13:00" }, [ongoing], ongoing)).toEqual([]);
     });
 
-    it("does not let an ongoing meeting move its start into the past", () => {
+    it("does not let an ongoing meeting move its start", () => {
       const ongoing = booking("11:30", "12:30", { date: TODAY });
       expect(codes({ date: TODAY, start: "11:45", end: "12:30" }, [ongoing], ongoing)).toEqual([
-        "PAST_TIME",
+        "BOOKING_STARTED",
+      ]);
+      // Moving it into the future would erase a meeting that already happened.
+      expect(codes({ date: TODAY, start: "12:30", end: "13:30" }, [ongoing], ongoing)).toEqual([
+        "BOOKING_STARTED",
+      ]);
+    });
+
+    it("does not let an ongoing meeting move to another date", () => {
+      const ongoing = booking("11:30", "12:30", { date: TODAY });
+      expect(codes({ date: TOMORROW, start: "11:30", end: "12:30" }, [ongoing], ongoing)).toEqual([
+        "BOOKING_STARTED",
+      ]);
+    });
+
+    it("rejects any change to a finished booking", () => {
+      const finished = booking("11:00", "12:00", { date: TODAY });
+      expect(codes({ date: TODAY, start: "11:00", end: "13:00" }, [finished], finished)).toEqual([
+        "BOOKING_FINISHED",
       ]);
     });
 

@@ -164,6 +164,28 @@ export function validateBooking(
     });
   }
 
+  // Edited bookings that already started: history stays intact.
+  const originalStatus = original ? getBookingStatus(original, now) : undefined;
+  if (originalStatus === "past") {
+    issues.push({
+      code: "BOOKING_FINISHED",
+      field: "form",
+      message: "Встреча уже завершилась — изменить её нельзя",
+    });
+    return issues;
+  }
+  if (original && originalStatus === "ongoing") {
+    const movedField =
+      input.date !== original.date ? "date" : input.start !== original.start ? "start" : null;
+    if (movedField) {
+      issues.push({
+        code: "BOOKING_STARTED",
+        field: movedField,
+        message: "Встреча уже идёт — дату и время начала изменить нельзя",
+      });
+    }
+  }
+
   // Rule 6: no booking in the past.
   if (input.date < now.date) {
     issues.push({
@@ -173,13 +195,14 @@ export function validateBooking(
     });
   } else if (input.date === now.date) {
     // An in-progress meeting keeps its (already past) start when edited,
-    // e.g. to extend it; moving the start is a new reservation of time.
+    // e.g. to extend it.
     const keepsOriginalStart =
-      original !== undefined &&
-      original.date === input.date &&
+      originalStatus === "ongoing" &&
+      original?.date === input.date &&
       original.start === input.start;
 
-    if (start < now.minutes && !keepsOriginalStart) {
+    const startAlreadyReported = issues.some((issue) => issue.field === "start");
+    if (start < now.minutes && !keepsOriginalStart && !startAlreadyReported) {
       issues.push({
         code: "PAST_TIME",
         field: "start",

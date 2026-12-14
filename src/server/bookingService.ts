@@ -1,4 +1,5 @@
 import {
+  BOOKING_RULES,
   canDeleteBooking,
   canEditBooking,
   getBookingStatus,
@@ -71,7 +72,14 @@ export function createBookingService({ repository, now, generateId }: Dependenci
     let issues = validate();
     if (options.simulateConflict && issues.length === 0) {
       const competitor = buildCompetitor(input, original, generateId());
-      if (competitor) {
+      // The competitor is a real booking: it must itself satisfy every rule.
+      const competitorIsValid =
+        competitor !== null &&
+        validateBooking(competitor, {
+          now: currentNow,
+          existing: repository.listByDate(competitor.date),
+        }).length === 0;
+      if (competitor && competitorIsValid) {
         repository.save(competitor);
         issues = validate();
       }
@@ -174,8 +182,9 @@ export type BookingService = ReturnType<typeof createBookingService>;
 
 /**
  * Builds the "other user's" booking for the conflict simulation. When editing,
- * it only takes the part of the requested time the edited booking does not
- * already hold, so the store never contains overlapping bookings.
+ * it takes the part of the requested time the edited booking does not already
+ * hold (so the store never contains overlapping bookings), stretched away from
+ * the edited booking up to the minimal duration. The caller validates it.
  */
 function buildCompetitor(
   input: BookingInput,
@@ -190,8 +199,10 @@ function buildCompetitor(
     const originalEnd = timeToMinutes(original.end);
     if (start < originalStart) {
       end = Math.min(end, originalStart);
+      start = Math.min(start, end - BOOKING_RULES.minDurationMinutes);
     } else if (end > originalEnd) {
       start = Math.max(start, originalEnd);
+      end = Math.max(end, start + BOOKING_RULES.minDurationMinutes);
     } else {
       return null; // shrinking inside its own slot cannot conflict
     }

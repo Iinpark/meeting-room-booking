@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarClockIcon, Loader2Icon, PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -46,7 +46,14 @@ export function BookingPage() {
           <ThemeToggle />
         </div>
       </header>
-      {now ? <Schedule now={now} /> : <PageSkeleton />}
+      {now ? (
+        // Schedule reads ?date= from the URL; the header above stays in the static shell.
+        <Suspense fallback={<PageSkeleton />}>
+          <Schedule now={now} />
+        </Suspense>
+      ) : (
+        <PageSkeleton />
+      )}
     </div>
   );
 }
@@ -88,7 +95,10 @@ function Schedule({ now }: { now: ZonedNow }) {
             {date === now.date && <Badge variant="secondary">Сегодня</Badge>}
             {isPastDate && <Badge variant="outline">Прошедшая дата</Badge>}
             {bookingsQuery.isFetching && !bookingsQuery.isPending && (
-              <Loader2Icon className="size-4 animate-spin text-muted-foreground" aria-label="Обновление" />
+              <span role="status" className="inline-flex">
+                <Loader2Icon className="size-4 animate-spin text-muted-foreground" aria-hidden />
+                <span className="sr-only">Обновление расписания</span>
+              </span>
             )}
           </div>
           <div className="flex items-center gap-3">
@@ -117,7 +127,7 @@ function Schedule({ now }: { now: ZonedNow }) {
         ) : (
           <>
             {bookingsQuery.isError && <StaleDataWarning onRetry={() => bookingsQuery.refetch()} />}
-            {bookings.length === 0 && <EmptyDay canBook={!isPastDate} />}
+            {bookings.length === 0 && <EmptyDay canBook={suggestion !== null} />}
             <DayTimeline
               date={date}
               bookings={bookings}

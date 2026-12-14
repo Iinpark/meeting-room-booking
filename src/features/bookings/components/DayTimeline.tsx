@@ -110,7 +110,7 @@ export function DayTimeline({ date, bookings, now, onBookingSelect, onGapSelect 
       </ol>
 
       {isToday && (
-        <p className="sr-only" aria-live="polite">
+        <p className="sr-only">
           Сейчас {minutesToTime(now.minutes)}
         </p>
       )}

@@ -1,5 +1,6 @@
-import type { z } from "zod";
-import type { ApiErrorBody, ApiErrorCode } from "./contract";
+import { z } from "zod";
+import { bookingListSchema, validationIssueSchema } from "@/domain/booking";
+import { API_ERROR_CODES, type ApiErrorCode } from "./contract";
 import { ApiError, NetworkError } from "./errors";
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
@@ -28,12 +29,22 @@ function fallbackCode(status: number): ApiErrorCode {
   return "BAD_REQUEST";
 }
 
+const errorBodySchema = z.object({
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    issues: z.array(validationIssueSchema).optional().catch(undefined),
+    conflicts: bookingListSchema.optional().catch(undefined),
+  }),
+});
+
 async function toApiError(response: Response): Promise<ApiError> {
-  const body = (await response.json().catch(() => null)) as Partial<ApiErrorBody> | null;
-  const error = body?.error;
+  const parsed = errorBodySchema.safeParse(await response.json().catch(() => null));
+  const error = parsed.success ? parsed.data.error : undefined;
+  const code = API_ERROR_CODES.find((known) => known === error?.code) ?? fallbackCode(response.status);
   return new ApiError(
     response.status,
-    error?.code ?? fallbackCode(response.status),
+    code,
     error?.message ?? `Ошибка сервера (${response.status})`,
     error?.issues,
     error?.conflicts,
@@ -41,15 +52,17 @@ async function toApiError(response: Response): Promise<ApiError> {
 }
 
 export function createHttpClient({ baseUrl = "", getHeaders }: HttpClientConfig = {}): HttpClient {
+  const root = baseUrl.replace(/\/+$/, "");
   return async function request<T>(
     path: string,
     { method = "GET", body, signal, schema }: RequestOptions<T> = {},
   ): Promise<T> {
     let response: Response;
     try {
-      response = await fetch(`${baseUrl}${path}`, {
+      response = await fetch(`${root}${path}`, {
         method,
         signal,
+        cache: "no-store", // the schedule is live data
         headers: {
           Accept: "application/json",
           ...(body !== undefined && { "Content-Type": "application/json" }),
